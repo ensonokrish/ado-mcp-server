@@ -136,6 +136,19 @@ test("field schema and assignee preflight reject invalid writes", async () => {
   assert.equal(mutations, 0);
 });
 
+test("assignee preflight accepts DFIN underscore logins and still rejects malformed ones", async () => {
+  const checked: string[] = [];
+  const gh = fake((path, method) => {
+    if (method !== "GET") return {};
+    if (path.includes("/assignees/")) { checked.push(path.split("/assignees/")[1]); return {}; }
+    return [];
+  });
+  const service = new GithubWork(gh, env);
+  await service.execute({ action: "create_issue", owner: "org", repo: "repo", title: "x", assignees: ["krishnendu-sur_DFIN"] });
+  assert.deepEqual(checked, ["krishnendu-sur_DFIN"]);
+  assert.equal((await service.execute({ action: "create_issue", owner: "org", repo: "repo", title: "x", assignees: ["bad name!"] })).ok, false);
+});
+
 test("project field updates use live option IDs and verify the resulting value", async () => {
   let write: any;
   const gh = fake((_path, _method, data) => {

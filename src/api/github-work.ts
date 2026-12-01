@@ -11,7 +11,7 @@ type Input = {
 type Result = { ok: boolean; data?: Record<string, unknown>; error?: string };
 
 const ident = /^[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,98})$/;
-const login = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const login = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,38})$/;
 const keyPattern = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const issue = (i: any) => ({ ...i, url: i.html_url ?? i.url, type: typeof i.type === "string" ? { name: i.type } : i.type ?? null });
 const has = (v: object, key: string) => Object.prototype.hasOwnProperty.call(v, key);
