@@ -59,7 +59,7 @@ test("allowlists fail closed before access and recovery search cannot widen repo
   const service = new GithubWork(fake(() => { calls++; return {}; }), env);
   assert.equal((await service.execute({ action: "get_issue", owner: "org", repo: "other", issue_number: 1 })).ok, false);
   assert.equal((await service.execute({ action: "get_project", owner: "org", project_number: 3 })).ok, false);
-  assert.equal((await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:other/repo is:issue "SRE-Buddy reference: k" in:body' })).ok, false);
+  assert.equal((await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:other/repo is:issue "sre-request-key: k" in:body' })).ok, false);
   assert.equal(calls, 0);
   assert.throws(() => new GithubWork(fake(() => ({})), { SRE_BUDDY_GITHUB_ALLOWED_REPOSITORIES: '["org/repo/extra"]' }), /allowlist/);
 });
@@ -67,7 +67,7 @@ test("allowlists fail closed before access and recovery search cannot widen repo
 test("create recovers exact marker without writing, and does not append an existing marker twice", async () => {
   let writes = 0;
   let existing = true;
-  const body = "details\n\nSRE-Buddy reference: request-1";
+  const body = "details\n\n[//]: # (sre-request-key: request-1)";
   const gh = fake((path, method, data) => {
     if (path.startsWith("search/issues")) return { total_count: existing ? 1 : 0, items: existing ? [{ ...sample, body }] : [], incomplete_results: false };
     if (method === "POST") { writes++; assert.equal(data.body, body); return { ...sample, body }; }
@@ -171,12 +171,12 @@ test("session and recovery search return the coordinated data shapes", async () 
   const gh = fake((path) => {
     if (path === "user") return { login: "alice", name: "Alice" };
     const q = new URLSearchParams(path.split("?")[1]).get("q");
-    assert.equal(q, 'repo:org/repo is:issue "SRE-Buddy reference: k" in:body');
+    assert.equal(q, 'repo:org/repo is:issue "sre-request-key: k" in:body');
     return { items: [sample], total_count: 1, incomplete_results: false };
   });
   const service = new GithubWork(gh, env);
   assert.deepEqual((await service.execute({ action: "session", owner: "org" })).data, { user: { login: "alice", name: "Alice" } });
-  const result = await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:org/repo is:issue "SRE-Buddy reference: k" in:body' });
+  const result = await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:org/repo is:issue "sre-request-key: k" in:body' });
   assert.equal(((result.data?.items as any[])[0]).url, sample.html_url);
 });
 

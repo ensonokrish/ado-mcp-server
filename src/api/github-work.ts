@@ -271,7 +271,7 @@ export class GithubWork {
       }
       if (action === "search_issues") {
         let terms = input.query ?? "";
-        const recovery = /^repo:([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+) is:issue "(SRE-Buddy reference: [A-Za-z0-9][A-Za-z0-9_.:-]{0,127})" in:body$/i.exec(terms);
+        const recovery = /^repo:([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+) is:issue "(sre-request-key: [A-Za-z0-9][A-Za-z0-9_.:-]{0,127})" in:body$/i.exec(terms);
         if (recovery) {
           if (`${recovery[1]}/${recovery[2]}`.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) throw new Error("Search repository does not match allowlist scope.");
           terms = `"${recovery[3]}" in:body`;
@@ -283,9 +283,9 @@ export class GithubWork {
       if (action === "create_issue") {
         if (!input.title?.trim()) throw new Error("title is required.");
         await this.preflight(owner, repo, input);
-        const reference = input.request_key ? `SRE-Buddy reference: ${input.request_key}` : undefined;
+        const reference = input.request_key ? `[//]: # (sre-request-key: ${input.request_key})` : undefined;
         if (reference) {
-          const q = `repo:${owner}/${repo} is:issue in:body "${reference}"`;
+          const q = `repo:${owner}/${repo} is:issue in:body "sre-request-key: ${input.request_key}"`;
           const found = await this.gh.api(`search/issues?${new URLSearchParams({ q, per_page: "100" })}`);
           if (found.incomplete_results || found.total_count > 100) throw new Error("Duplicate recovery search is incomplete.");
           const matches = found.items.filter((x: any) => x.body?.split(/\r?\n/).includes(reference));
