@@ -180,6 +180,19 @@ test("session and recovery search return the coordinated data shapes", async () 
   assert.equal(((result.data?.items as any[])[0]).url, sample.html_url);
 });
 
+test("duplicate-title search is accepted only for the scoped repository", async () => {
+  const gh = fake((path) => {
+    const q = new URLSearchParams(path.split("?")[1]).get("q");
+    assert.equal(q, 'repo:org/repo is:issue is:open "Fix: disable admin user" in:title');
+    return { items: [sample], total_count: 1, incomplete_results: false };
+  });
+  const service = new GithubWork(gh, env);
+  const result = await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:org/repo is:issue is:open "Fix: disable admin user" in:title' });
+  assert.equal(result.ok, true);
+  assert.equal((await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:other/repo is:issue is:open "x" in:title' })).ok, false);
+  assert.equal((await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:org/repo is:issue is:closed "x" in:title' })).ok, false);
+});
+
 test("MCP tool returns JSON success and structured errors", async () => {
   const service = new GithubWork(fake(path => path === "user" ? { login: "alice", name: null } : sample), env);
   const server = createGithubServer(() => service);

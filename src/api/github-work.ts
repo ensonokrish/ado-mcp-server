@@ -272,10 +272,12 @@ export class GithubWork {
       if (action === "search_issues") {
         let terms = input.query ?? "";
         const recovery = /^repo:([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+) is:issue "(sre-request-key: [A-Za-z0-9][A-Za-z0-9_.:-]{0,127})" in:body$/i.exec(terms);
-        if (recovery) {
-          if (`${recovery[1]}/${recovery[2]}`.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) throw new Error("Search repository does not match allowlist scope.");
-          terms = `"${recovery[3]}" in:body`;
-        } else if (/[:\r\n]/.test(terms)) throw new Error("Search qualifiers are not supported.");
+        const duplicateTitle = /^repo:([A-Za-z0-9-]+)\/([A-Za-z0-9_.-]+) is:issue is:open "([^"\\\r\n]{1,256})" in:title$/i.exec(terms);
+        const scoped = recovery ?? duplicateTitle;
+        if (scoped && `${scoped[1]}/${scoped[2]}`.toLowerCase() !== `${owner}/${repo}`.toLowerCase()) throw new Error("Search repository does not match allowlist scope.");
+        if (recovery) terms = `"${recovery[3]}" in:body`;
+        else if (duplicateTitle) terms = `is:open "${duplicateTitle[3]}" in:title`;
+        else if (/[:\r\n]/.test(terms)) throw new Error("Search qualifiers are not supported.");
         const q = `repo:${owner}/${repo} is:issue ${terms}`;
         const r = await this.gh.api(`search/issues?${new URLSearchParams({ q, per_page: String(limit) })}`);
         return { ok: true, data: { items: r.items.map(issue), total_count: r.total_count, incomplete_results: r.incomplete_results } };
