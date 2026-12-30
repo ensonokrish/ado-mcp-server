@@ -59,7 +59,7 @@ test("allowlists fail closed before access and recovery search cannot widen repo
   const service = new GithubWork(fake(() => { calls++; return {}; }), env);
   assert.equal((await service.execute({ action: "get_issue", owner: "org", repo: "other", issue_number: 1 })).ok, false);
   assert.equal((await service.execute({ action: "get_project", owner: "org", project_number: 3 })).ok, false);
-  assert.equal((await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:other/repo is:issue "SRE-Buddy reference: k" in:body' })).ok, false);
+  assert.equal((await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:other/repo is:issue "sre-request-key: k" in:body' })).ok, false);
   assert.equal(calls, 0);
   assert.throws(() => new GithubWork(fake(() => ({})), { SRE_BUDDY_GITHUB_ALLOWED_REPOSITORIES: '["org/repo/extra"]' }), /allowlist/);
 });
@@ -67,7 +67,7 @@ test("allowlists fail closed before access and recovery search cannot widen repo
 test("create recovers exact marker without writing, and does not append an existing marker twice", async () => {
   let writes = 0;
   let existing = true;
-  const body = "details\n\nSRE-Buddy reference: request-1";
+  const body = "details\n\n[//]: # (sre-request-key: request-1)";
   const gh = fake((path, method, data) => {
     if (path.startsWith("search/issues")) return { total_count: existing ? 1 : 0, items: existing ? [{ ...sample, body }] : [], incomplete_results: false };
     if (method === "POST") { writes++; assert.equal(data.body, body); return { ...sample, body }; }
@@ -136,6 +136,19 @@ test("field schema and assignee preflight reject invalid writes", async () => {
   assert.equal(mutations, 0);
 });
 
+test("assignee preflight accepts DFIN underscore logins and still rejects malformed ones", async () => {
+  const checked: string[] = [];
+  const gh = fake((path, method) => {
+    if (method !== "GET") return {};
+    if (path.includes("/assignees/")) { checked.push(path.split("/assignees/")[1]); return {}; }
+    return [];
+  });
+  const service = new GithubWork(gh, env);
+  await service.execute({ action: "create_issue", owner: "org", repo: "repo", title: "x", assignees: ["krishnendu-sur_DFIN"] });
+  assert.deepEqual(checked, ["krishnendu-sur_DFIN"]);
+  assert.equal((await service.execute({ action: "create_issue", owner: "org", repo: "repo", title: "x", assignees: ["bad name!"] })).ok, false);
+});
+
 test("project field updates use live option IDs and verify the resulting value", async () => {
   let write: any;
   const gh = fake((_path, _method, data) => {
@@ -158,13 +171,26 @@ test("session and recovery search return the coordinated data shapes", async () 
   const gh = fake((path) => {
     if (path === "user") return { login: "alice", name: "Alice" };
     const q = new URLSearchParams(path.split("?")[1]).get("q");
-    assert.equal(q, 'repo:org/repo is:issue "SRE-Buddy reference: k" in:body');
+    assert.equal(q, 'repo:org/repo is:issue "sre-request-key: k" in:body');
     return { items: [sample], total_count: 1, incomplete_results: false };
   });
   const service = new GithubWork(gh, env);
   assert.deepEqual((await service.execute({ action: "session", owner: "org" })).data, { user: { login: "alice", name: "Alice" } });
-  const result = await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:org/repo is:issue "SRE-Buddy reference: k" in:body' });
+  const result = await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:org/repo is:issue "sre-request-key: k" in:body' });
   assert.equal(((result.data?.items as any[])[0]).url, sample.html_url);
+});
+
+test("duplicate-title search is accepted only for the scoped repository", async () => {
+  const gh = fake((path) => {
+    const q = new URLSearchParams(path.split("?")[1]).get("q");
+    assert.equal(q, 'repo:org/repo is:issue is:open "Fix: disable admin user" in:title');
+    return { items: [sample], total_count: 1, incomplete_results: false };
+  });
+  const service = new GithubWork(gh, env);
+  const result = await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:org/repo is:issue is:open "Fix: disable admin user" in:title' });
+  assert.equal(result.ok, true);
+  assert.equal((await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:other/repo is:issue is:open "x" in:title' })).ok, false);
+  assert.equal((await service.execute({ action: "search_issues", owner: "org", repo: "repo", query: 'repo:org/repo is:issue is:closed "x" in:title' })).ok, false);
 });
 
 test("MCP tool returns JSON success and structured errors", async () => {
